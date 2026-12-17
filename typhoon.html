@@ -11,14 +11,16 @@ title: HKO Warnings
 
 <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
 <script>
-  let retryTimes = 1;
   const hkCoordinates = { lat: 22.3193, lng: 114.1694 };
   //const typhoonApiHost = (location.hostname === 'localhost' || location.hostname === '127.0.0.1') ? 'http://localhost:8080' : 'https://spark.cyrilng.com';
   const typhoonApiHost = 'https://spark.cyrilng.com';
 
-  const typhoonListUrl = typhoonApiHost + '/typhoon-json/list';
+  const typhoonStreamUrl = typhoonApiHost + '/typhoon-json/stream';
   const trackContainer = document.getElementById('typhoon_points');
   const warningsContainer = document.getElementById('hko_warnings_details');
+  const typhoonColors = ['#a00', '#f90', '#0a0', '#00a', '#a0a', '#0aa', '#fa0', '#a00'];
+  let activeTyphoons = [];
+  const tracksById = new Map();
   let mapInstance = null;
 
   function removeMapContainer() {
@@ -288,62 +290,69 @@ title: HKO Warnings
     renderMap(typhoons);
   }
 
-  async function loadTyphoon() {
-    try {
-      console.log("loadTyphoon()");
-      const listResp = await fetch(typhoonListUrl, { credentials: 'same-origin' });
-      if (!listResp.ok) throw new Error('Failed to fetch typhoon list: ' + listResp.status);
-      const typhoons = await listResp.json();
-      if (!Array.isArray(typhoons)) {
-        throw new Error('Typhoon API returned an invalid list response.');
-      }
-      retryTimes = 1;
-      if (typhoons.length === 0) {
-        trackContainer.textContent = 'No active typhoons available from the API.';
-        removeMapContainer();
-        return;
-      }
-
-      const colors = ['#a00', '#f90', '#0a0', '#00a', '#a0a', '#0aa', '#fa0', '#a00'];
-
-      const trackResults = await Promise.all(typhoons.map(async (typhoon, index) => {
-        try {
-          const trackResp = await fetch(typhoonApiHost + '/typhoon-json/track/' + encodeURIComponent(typhoon.id), { credentials: 'same-origin' });
-          if (!trackResp.ok) throw new Error('Failed to fetch typhoon track: ' + trackResp.status);
-          const trackData = await trackResp.json();
-          return prepareTrack(trackData, colors[index % colors.length]);
-        } catch (error) {
-          console.error('Error fetching track for typhoon ' + typhoon.id + ':', error);
-          return null;
-        }
-      }));
-      const typhoonDataList = trackResults.filter(Boolean);
-
-      if (typhoonDataList.length === 0) {
-        throw new Error('Typhoon tracks are not available yet.');
-      }
-
-      renderTyphoonTracks(typhoonDataList);
-      if (typhoonDataList.length < typhoons.length) {
-        const notice = document.createElement('p');
-        notice.textContent = `${typhoons.length - typhoonDataList.length} active storm track(s) could not be loaded.`;
-        trackContainer.prepend(notice);
-      }
-    } catch (error) {
-      console.error(error);
-      trackContainer.innerHTML = `<span style="color: #a00;">Unable to load typhoon data.</span> ${escapeHtml(error.message)}`;
-      // remove map if an error occurred — do not display a blank map
+  function renderCurrentTyphoonState() {
+    if (activeTyphoons.length === 0) {
+      trackContainer.textContent = 'No active typhoons available from the API.';
       removeMapContainer();
-      await new Promise(r => setTimeout(r, Math.min(1000 * retryTimes++, 60000)));
-      loadTyphoon();
+      return;
+    }
+
+    const typhoonDataList = activeTyphoons.flatMap((typhoon, index) => {
+      const track = tracksById.get(typhoon.id);
+      return track ? [prepareTrack(track, typhoonColors[index % typhoonColors.length])] : [];
+    });
+
+    if (typhoonDataList.length === 0) {
+      trackContainer.textContent = 'Waiting for active typhoon tracks.';
+      removeMapContainer();
+      return;
+    }
+
+    renderTyphoonTracks(typhoonDataList);
+    if (typhoonDataList.length < activeTyphoons.length) {
+      const notice = document.createElement('p');
+      notice.textContent = `${activeTyphoons.length - typhoonDataList.length} active storm track(s) are not available yet.`;
+      trackContainer.prepend(notice);
     }
   }
 
-  // document.addEventListener('DOMContentLoaded', loadTyphoon);
+  function handleTyphoonListEvent(event) {
+    try {
+      const typhoons = JSON.parse(event.data);
+      if (!Array.isArray(typhoons)) {
+        throw new Error('Typhoon stream returned an invalid list.');
+      }
+      activeTyphoons = typhoons;
+      const activeIds = new Set(typhoons.map(typhoon => typhoon.id));
+      for (const id of tracksById.keys()) {
+        if (!activeIds.has(id)) tracksById.delete(id);
+      }
+      renderCurrentTyphoonState();
+    } catch (error) {
+      console.error('Failed to handle typhoon list update:', error);
+    }
+  }
+
+  function handleTyphoonTrackEvent(event) {
+    try {
+      const track = JSON.parse(event.data);
+      if (!track?.id) throw new Error('Typhoon stream returned a track without an id.');
+      tracksById.set(track.id, track);
+      renderCurrentTyphoonState();
+    } catch (error) {
+      console.error('Failed to handle typhoon track update:', error);
+    }
+  }
+
+  function connectTyphoonStream() {
+    const eventSource = new EventSource(typhoonStreamUrl);
+    eventSource.addEventListener('list', handleTyphoonListEvent);
+    eventSource.addEventListener('track', handleTyphoonTrackEvent);
+    eventSource.onerror = (error) => {
+      console.warn('Typhoon update stream disconnected; EventSource will reconnect.', error);
+    };
+  }
 
   attachHkoWarningsStream();
-  window.addEventListener("load", () => {
-    // Runs only after images, frames, and styles are finished loading
-    loadTyphoon();
-  });
+  window.addEventListener("load", connectTyphoonStream);
 </script>
