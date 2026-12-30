@@ -316,6 +316,7 @@
 
   function showMap(index, shouldFit) {
     if (index < 0 || index >= maps.length) return;
+    map.stop();
     currentIndex = index;
     const entry = maps[index];
 

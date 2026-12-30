@@ -467,8 +467,30 @@ img {
 }
 
 @media (max-width: 640px) {
+  .history-control-row:first-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .history-control-row:first-child > .history-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .history-control-row:first-child > .history-select-group {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .history-control-row:first-child > .history-fit-btn {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
   #historical_map {
-    height: 440px;
+    height: min(62vh, 480px);
+    height: min(62svh, 480px);
+    min-height: 320px;
   }
 
   .history-label {
@@ -483,5 +505,12 @@ img {
 
   #historical_map_opacity {
     min-height: 36px;
+  }
+}
+
+@media (max-height: 500px) {
+  #historical_map {
+    height: min(70vh, 380px);
+    min-height: 240px;
   }
 }
