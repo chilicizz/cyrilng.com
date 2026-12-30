@@ -3,6 +3,7 @@
   const TILE_PROXY_BASE_URL = 'https://spark.cyrilng.com/historical-maps';
   const DEFAULT_SLUG = 'victoria-1889';
   const DEFAULT_OPACITY = 75;
+  const MAX_BLEND = 200;
   const HK_DEFAULT_CENTER = [22.281, 114.158];
   const HK_DEFAULT_ZOOM = 14;
   const MAX_CONCURRENT_TILES = 6;
@@ -23,7 +24,7 @@
   let catalog = null;
   let maps = [];
   let currentIndex = 0;
-  let currentOpacity = DEFAULT_OPACITY / 100;
+  let currentBlend = DEFAULT_OPACITY;
   let overlayLayer = null;
   let tileErrorCount = 0;
   let tileLoadCount = 0;
@@ -51,9 +52,27 @@
       ? Number(rawOpacityParam)
       : NaN;
     const opacity = Number.isFinite(rawOpacity)
-      ? Math.max(0, Math.min(100, Math.round(rawOpacity)))
+      ? Math.max(0, Math.min(MAX_BLEND, Math.round(rawOpacity)))
       : DEFAULT_OPACITY;
     return { slug, opacity };
+  }
+
+  function applyBlend(value) {
+    currentBlend = Math.max(0, Math.min(MAX_BLEND, Math.round(value)));
+    const historicalOpacity = Math.min(currentBlend, 100) / 100;
+    const baseOpacity = 1 - Math.max(0, currentBlend - 100) / 100;
+
+    baseTileLayers.forEach((layer) => layer.setOpacity(baseOpacity));
+    if (opacityValue) {
+      opacityValue.textContent = `Map ${Math.round(historicalOpacity * 100)}% / base ${Math.round(baseOpacity * 100)}%`;
+    }
+    if (opacityInput) {
+      opacityInput.setAttribute(
+        'aria-valuetext',
+        `${Math.round(historicalOpacity * 100)}% historical map, ${Math.round(baseOpacity * 100)}% basemap`
+      );
+    }
+    if (overlayLayer) overlayLayer.setOpacity(historicalOpacity);
   }
 
   function syncUrl() {
@@ -61,7 +80,7 @@
     if (!selected) return;
     const params = new URLSearchParams(window.location.search);
     params.set('map', selected.slug);
-    params.set('opacity', String(Math.round(currentOpacity * 100)));
+    params.set('opacity', String(currentBlend));
     const nextUrl = `${window.location.pathname}?${params.toString()}${window.location.hash}`;
     window.history.replaceState(null, '', nextUrl);
   }
@@ -105,6 +124,14 @@
   const baseLayers = createBaseLayers();
   baseLayers['Hong Kong Map (LandsD)'].addTo(map);
   L.control.layers(baseLayers, null, { position: 'topright' }).addTo(map);
+  const baseTileLayers = [];
+  Object.values(baseLayers).forEach((layer) => {
+    if (layer.eachLayer) {
+      layer.eachLayer((tileLayer) => baseTileLayers.push(tileLayer));
+    } else {
+      baseTileLayers.push(layer);
+    }
+  });
 
   map.createPane('historicalOverlay');
   map.getPane('historicalOverlay').style.zIndex = 450;
@@ -340,7 +367,7 @@
     const tileUrl = `${TILE_PROXY_BASE_URL}/${encodeURIComponent(entry.slug)}/tiles/{z}/{x}/{y}.png`;
     overlayLayer = new ThrottledTileLayer(tileUrl, {
       bounds: entry.bounds,
-      opacity: currentOpacity,
+      opacity: Math.min(currentBlend, 100) / 100,
       pane: 'historicalOverlay',
       tileSize: 512,
       zoomOffset: -1,
@@ -415,19 +442,15 @@
     });
 
     opacityInput?.addEventListener('input', (event) => {
-      const pct = Number(event.target.value);
-      currentOpacity = Math.max(0, Math.min(1, pct / 100));
-      if (opacityValue) opacityValue.textContent = `${Math.round(pct)}%`;
-      if (overlayLayer) overlayLayer.setOpacity(currentOpacity);
+      applyBlend(Number(event.target.value));
       syncUrl();
     });
   }
 
   async function init() {
     const initial = readQueryParams();
-    currentOpacity = initial.opacity / 100;
     if (opacityInput) opacityInput.value = String(initial.opacity);
-    if (opacityValue) opacityValue.textContent = `${initial.opacity}%`;
+    applyBlend(initial.opacity);
 
     try {
       const response = await fetch(CATALOG_URL);

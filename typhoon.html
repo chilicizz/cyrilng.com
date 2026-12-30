@@ -191,10 +191,27 @@ title: HKO Warnings
     createMapContainer();
     const map = L.map('typhoon_map', { zoomControl: true });
     mapInstance = map;
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    const landsdAttribution = 'Basemap &copy; <a href="https://api.portal.hkmapservice.gov.hk/disclaimer" target="_blank" rel="noopener">Lands Department</a>';
+    const landsdBase = L.layerGroup([
+      L.tileLayer('https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/basemap/WGS84/{z}/{x}/{y}.png', {
+        attribution: landsdAttribution,
+        maxZoom: 20,
+        minZoom: 4
+      }),
+      L.tileLayer('https://mapapi.hkmapservice.gov.hk/gs/api/v1.0.0/xyz/label/hk/en/WGS84/{z}/{x}/{y}.png', {
+        maxZoom: 20,
+        minZoom: 4
+      })
+    ]);
+    const openStreetMap = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '© OpenStreetMap contributors',
       maxZoom: 10,
       minZoom: 4
+    });
+    landsdBase.addTo(map);
+    L.control.layers({
+      'Lands Department': landsdBase,
+      'OpenStreetMap': openStreetMap
     }).addTo(map);
 
     let allBounds = [];
