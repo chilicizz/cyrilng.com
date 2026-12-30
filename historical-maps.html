@@ -1,0 +1,40 @@
+---
+layout: default
+title: Historical Maps
+---
+<link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css" />
+
+<h1>Hong Kong Historical Maps</h1>
+<p class="muted">
+  Scanned historical maps from the Lands Department (1889–1970) overlaid onto modern Hong Kong maps.
+</p>
+
+<section class="history-controls" aria-label="Historical map controls">
+  <div class="history-control-row">
+    <label for="historical_map_select" class="history-label">Map</label>
+    <div class="history-select-group">
+      <button type="button" id="historical_map_prev" class="history-nav-btn" aria-label="Previous map" title="Previous map">&larr;</button>
+      <select id="historical_map_select" aria-label="Select historical map">
+        <option value="">Loading maps…</option>
+      </select>
+      <button type="button" id="historical_map_next" class="history-nav-btn" aria-label="Next map" title="Next map">&rarr;</button>
+    </div>
+    <button type="button" id="historical_map_fit" class="history-fit-btn">Fit to map</button>
+  </div>
+
+  <div class="history-control-row history-opacity-row">
+    <label for="historical_map_opacity" class="history-label">Opacity</label>
+    <input type="range" id="historical_map_opacity" min="0" max="100" step="1" value="75" />
+    <span id="historical_map_opacity_value" class="history-opacity-value">75%</span>
+    <span id="historical_map_status" class="history-status" role="status" aria-live="polite"></span>
+  </div>
+</section>
+
+<div id="historical_map" aria-label="Interactive historical map overlay"></div>
+
+<section id="historical_map_details" class="history-details">
+  Loading map details…
+</section>
+
+<script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
+<script src="/assets/js/historical_maps.js"></script>

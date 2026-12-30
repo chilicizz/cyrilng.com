@@ -321,3 +321,155 @@ img {
   font-weight: bold;
   color: #333;
 }
+
+/* Historical maps */
+.history-controls {
+  padding: 0.9rem 1rem;
+  background: #17181f;
+  border: 1px solid rgba(180, 151, 255, 0.18);
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+}
+
+.history-control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.history-opacity-row {
+  margin-top: 0.7rem;
+}
+
+.history-label {
+  min-width: 4.2rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #EDE9FF;
+}
+
+.history-select-group {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+#historical_map_select {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+}
+
+.history-nav-btn,
+.history-fit-btn {
+  padding: 0.42rem 0.72rem;
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.history-nav-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+}
+
+#historical_map_opacity {
+  flex: 1 1 180px;
+  max-width: 300px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  accent-color: #B497FF;
+  cursor: pointer;
+}
+
+.history-opacity-value {
+  min-width: 3rem;
+  font-variant-numeric: tabular-nums;
+  font-size: 0.9rem;
+  color: #EDE9FF;
+}
+
+.history-status {
+  font-size: 0.85rem;
+  color: #BFB7E6;
+}
+
+.history-status-error {
+  color: #ff8a8a;
+}
+
+#historical_map {
+  width: 100%;
+  height: 580px;
+  margin: 0.75rem 0 1rem;
+  border: 1px solid rgba(180, 151, 255, 0.25);
+  border-radius: 8px;
+  background: #15151a;
+}
+
+.history-details {
+  padding: 1rem;
+  background: #17181f;
+  border: 1px solid rgba(180, 151, 255, 0.18);
+  border-radius: 8px;
+  margin-bottom: 1rem;
+}
+
+.history-details-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.history-details-header h2 {
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.history-badge {
+  display: inline-block;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  background: rgba(180, 151, 255, 0.16);
+  border: 1px solid rgba(180, 151, 255, 0.35);
+  color: #EDE9FF;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.history-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  font-size: 0.9rem;
+  color: #BFB7E6;
+  margin-bottom: 0.7rem;
+}
+
+.history-links {
+  font-size: 0.9rem;
+  margin-bottom: 0.65rem;
+}
+
+.history-note {
+  font-size: 0.82rem;
+  color: #9e96c7;
+  margin-bottom: 0;
+}
+
+@media (max-width: 640px) {
+  #historical_map {
+    height: 440px;
+  }
+
+  .history-label {
+    min-width: auto;
+  }
+}
