@@ -356,8 +356,9 @@
     syncUrl();
 
     if (overlayLayer) {
-      overlayLayer.off();
+      // Let Leaflet detach its map listeners before clearing the layer's own listeners.
       map.removeLayer(overlayLayer);
+      overlayLayer.off();
       overlayLayer = null;
     }
 
