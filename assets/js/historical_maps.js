@@ -4,6 +4,9 @@
   const DEFAULT_OPACITY = 75;
   const HK_DEFAULT_CENTER = [22.281, 114.158];
   const HK_DEFAULT_ZOOM = 14;
+  const MAX_CONCURRENT_TILES = 3;
+  const MAX_TILE_RETRIES = 2;
+  const TILE_TIMEOUT_MS = 15000;
   const LANDSD_ATTRIBUTION = 'Basemap &copy; <a href="https://api.portal.hkmapservice.gov.hk/disclaimer" target="_blank" rel="noopener">Lands Department</a>';
   const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 
@@ -148,6 +151,168 @@
     map.fitBounds(entry.bounds, { padding: [20, 20], maxZoom: 18 });
   }
 
+  const ThrottledWMSLayer = L.TileLayer.WMS.extend({
+    initialize: function (url, options) {
+      L.TileLayer.WMS.prototype.initialize.call(this, url, options);
+      this._queue = [];
+      this._inFlight = 0;
+      this._retryTimers = new Set();
+      this._maxConcurrent = options.maxConcurrent || MAX_CONCURRENT_TILES;
+      this._maxRetries = options.maxRetries ?? MAX_TILE_RETRIES;
+      this._timeoutMs = options.tileTimeoutMs || TILE_TIMEOUT_MS;
+      this._destroyed = false;
+    },
+
+    onRemove: function (targetMap) {
+      this._destroyed = true;
+      this._queue.forEach((job) => {
+        job.cancelled = true;
+        if (job.timeoutId) clearTimeout(job.timeoutId);
+      });
+      this._queue = [];
+      this._retryTimers.forEach((id) => clearTimeout(id));
+      this._retryTimers.clear();
+      L.TileLayer.WMS.prototype.onRemove.call(this, targetMap);
+    },
+
+    _removeTile: function (key) {
+      const tileObj = this._tiles[key];
+      const job = tileObj?.el?._queueJob;
+      if (job) {
+        job.cancelled = true;
+        if (job.timeoutId) {
+          clearTimeout(job.timeoutId);
+          job.timeoutId = null;
+        }
+        if (job.retryTimer) {
+          clearTimeout(job.retryTimer);
+          this._retryTimers.delete(job.retryTimer);
+          job.retryTimer = null;
+        }
+        if (job.active) {
+          job.active = false;
+          tileObj.el.onload = null;
+          tileObj.el.onerror = null;
+          tileObj.el.src = '';
+          this._inFlight = Math.max(0, this._inFlight - 1);
+          this._drainQueue();
+        }
+      }
+      L.TileLayer.WMS.prototype._removeTile.call(this, key);
+    },
+
+    createTile: function (coords, done) {
+      const tile = document.createElement('img');
+      tile.alt = '';
+      tile.setAttribute('role', 'presentation');
+      tile.className = 'leaflet-tile';
+
+      if (this.options.crossOrigin || this.options.crossOrigin === '') {
+        tile.crossOrigin = this.options.crossOrigin === true ? '' : this.options.crossOrigin;
+      }
+
+      const job = {
+        tile,
+        url: this.getTileUrl(coords),
+        done,
+        attempts: 0,
+        active: false,
+        cancelled: false,
+        timeoutId: null,
+        retryTimer: null
+      };
+      tile._queueJob = job;
+
+      this._queue.push(job);
+      this._drainQueue();
+      return tile;
+    },
+
+    _drainQueue: function () {
+      if (this._destroyed) return;
+      while (this._inFlight < this._maxConcurrent && this._queue.length > 0) {
+        const job = this._queue.shift();
+        if (job.cancelled) continue;
+        this._startJob(job);
+      }
+    },
+
+    _finishJob: function (job, err) {
+      if (job.timeoutId) {
+        clearTimeout(job.timeoutId);
+        job.timeoutId = null;
+      }
+      job.tile.onload = null;
+      job.tile.onerror = null;
+      if (job.active) {
+        job.active = false;
+        this._inFlight = Math.max(0, this._inFlight - 1);
+      }
+      this._drainQueue();
+      if (!job.cancelled && !this._destroyed) {
+        job.done(err, job.tile);
+      }
+    },
+
+    _handleFailure: function (job, err) {
+      if (job.timeoutId) {
+        clearTimeout(job.timeoutId);
+        job.timeoutId = null;
+      }
+      job.tile.onload = null;
+      job.tile.onerror = null;
+      job.tile.src = '';
+      if (job.active) {
+        job.active = false;
+        this._inFlight = Math.max(0, this._inFlight - 1);
+      }
+
+      if (job.cancelled || this._destroyed) {
+        this._drainQueue();
+        return;
+      }
+
+      if (job.attempts <= this._maxRetries) {
+        const delayMs = 600 * job.attempts;
+        const timerId = setTimeout(() => {
+          this._retryTimers.delete(timerId);
+          job.retryTimer = null;
+          if (!job.cancelled && !this._destroyed) {
+            this._queue.push(job);
+            this._drainQueue();
+          }
+        }, delayMs);
+        job.retryTimer = timerId;
+        this._retryTimers.add(timerId);
+        this._drainQueue();
+      } else {
+        this._drainQueue();
+        job.done(err || new Error('Tile failed to load'), job.tile);
+      }
+    },
+
+    _startJob: function (job) {
+      job.active = true;
+      job.attempts += 1;
+      this._inFlight += 1;
+
+      job.tile.onload = () => {
+        this._finishJob(job, null);
+      };
+
+      job.tile.onerror = (err) => {
+        this._handleFailure(job, err);
+      };
+
+      job.timeoutId = setTimeout(() => {
+        if (!job.active || job.cancelled || this._destroyed) return;
+        this._handleFailure(job, new Error('Tile request timed out'));
+      }, this._timeoutMs);
+
+      job.tile.src = job.url;
+    }
+  });
+
   function showMap(index, shouldFit) {
     if (index < 0 || index >= maps.length) return;
     currentIndex = index;
@@ -170,7 +335,7 @@
     tileLoadCount = 0;
     setStatus('Loading tiles…', false);
 
-    overlayLayer = L.tileLayer.wms(entry.wmsUrl, {
+    overlayLayer = new ThrottledWMSLayer(entry.wmsUrl, {
       layers: entry.layers,
       styles: '',
       format: entry.format || 'image/png',
@@ -180,7 +345,14 @@
       bounds: entry.bounds,
       opacity: currentOpacity,
       pane: 'historicalOverlay',
+      tileSize: 512,
+      updateWhenIdle: true,
+      updateWhenZooming: false,
+      keepBuffer: 1,
       maxZoom: 20,
+      maxConcurrent: MAX_CONCURRENT_TILES,
+      maxRetries: MAX_TILE_RETRIES,
+      tileTimeoutMs: TILE_TIMEOUT_MS,
       attribution: catalog?.attribution || 'Lands Department, HKSAR Government'
     });
 
@@ -196,7 +368,7 @@
 
     overlayLayer.on('tileerror', () => {
       tileErrorCount += 1;
-      if (tileErrorCount >= 3 && tileLoadCount === 0) {
+      if (tileErrorCount >= 2 && tileLoadCount === 0) {
         setStatus('Tiles failed to load from CSDI Portal.', true);
       }
     });

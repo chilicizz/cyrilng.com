@@ -361,6 +361,7 @@ img {
   flex: 1 1 auto;
   min-width: 0;
   width: 100%;
+  font-size: 16px;
 }
 
 .history-nav-btn,
@@ -379,6 +380,7 @@ img {
 #historical_map_opacity {
   flex: 1 1 180px;
   max-width: 300px;
+  min-height: 28px;
   padding: 0;
   background: transparent;
   border: none;
@@ -471,5 +473,15 @@ img {
 
   .history-label {
     min-width: auto;
+  }
+
+  #historical_map_select,
+  .history-nav-btn,
+  .history-fit-btn {
+    min-height: 44px;
+  }
+
+  #historical_map_opacity {
+    min-height: 36px;
   }
 }
