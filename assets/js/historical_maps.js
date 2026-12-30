@@ -72,6 +72,7 @@
         `${Math.round(historicalOpacity * 100)}% historical map, ${Math.round(baseOpacity * 100)}% basemap`
       );
     }
+    map.getContainer().classList.toggle('history-map-fade-white', currentBlend > 100);
     if (overlayLayer) overlayLayer.setOpacity(historicalOpacity);
   }
 

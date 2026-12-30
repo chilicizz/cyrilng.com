@@ -413,6 +413,10 @@ img {
   background: #15151a;
 }
 
+#historical_map.history-map-fade-white {
+  background: #fff;
+}
+
 .history-details {
   padding: 1rem;
   background: #17181f;
