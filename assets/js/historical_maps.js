@@ -1,12 +1,13 @@
 (function () {
   const CATALOG_URL = '/assets/data/historical_maps.json';
+  const TILE_PROXY_BASE_URL = 'https://spark.cyrilng.com/historical-maps';
   const DEFAULT_SLUG = 'victoria-1889';
   const DEFAULT_OPACITY = 75;
   const HK_DEFAULT_CENTER = [22.281, 114.158];
   const HK_DEFAULT_ZOOM = 14;
-  const MAX_CONCURRENT_TILES = 3;
+  const MAX_CONCURRENT_TILES = 6;
   const MAX_TILE_RETRIES = 2;
-  const TILE_TIMEOUT_MS = 15000;
+  const TILE_TIMEOUT_MS = 20000;
   const LANDSD_ATTRIBUTION = 'Basemap &copy; <a href="https://api.portal.hkmapservice.gov.hk/disclaimer" target="_blank" rel="noopener">Lands Department</a>';
   const OSM_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 
@@ -135,7 +136,7 @@
       <div class="history-links">${links.join(' &middot; ')}</div>
       <p class="history-note">
         ${escapeHtml(catalog?.attribution || 'Historical maps © Lands Department, HKSAR Government')}.
-        Tiles are streamed directly from the CSDI Portal WMS service; scanned paper maps may show dark border collars around the sheet edge.
+        Tiles are proxied and cached via <code>spark.cyrilng.com</code> from the CSDI Portal WMS service; scanned paper maps may show dark border collars around the sheet edge.
       </p>
     `;
   }
@@ -151,9 +152,9 @@
     map.fitBounds(entry.bounds, { padding: [20, 20], maxZoom: 18 });
   }
 
-  const ThrottledWMSLayer = L.TileLayer.WMS.extend({
+  const ThrottledTileLayer = L.TileLayer.extend({
     initialize: function (url, options) {
-      L.TileLayer.WMS.prototype.initialize.call(this, url, options);
+      L.TileLayer.prototype.initialize.call(this, url, options);
       this._queue = [];
       this._inFlight = 0;
       this._retryTimers = new Set();
@@ -172,7 +173,7 @@
       this._queue = [];
       this._retryTimers.forEach((id) => clearTimeout(id));
       this._retryTimers.clear();
-      L.TileLayer.WMS.prototype.onRemove.call(this, targetMap);
+      L.TileLayer.prototype.onRemove.call(this, targetMap);
     },
 
     _removeTile: function (key) {
@@ -198,7 +199,7 @@
           this._drainQueue();
         }
       }
-      L.TileLayer.WMS.prototype._removeTile.call(this, key);
+      L.TileLayer.prototype._removeTile.call(this, key);
     },
 
     createTile: function (coords, done) {
@@ -335,20 +336,17 @@
     tileLoadCount = 0;
     setStatus('Loading tiles…', false);
 
-    overlayLayer = new ThrottledWMSLayer(entry.wmsUrl, {
-      layers: entry.layers,
-      styles: '',
-      format: entry.format || 'image/png',
-      transparent: true,
-      version: '1.3.0',
-      crs: L.CRS.EPSG3857,
+    const tileUrl = `${TILE_PROXY_BASE_URL}/${encodeURIComponent(entry.slug)}/tiles/{z}/{x}/{y}.png`;
+    overlayLayer = new ThrottledTileLayer(tileUrl, {
       bounds: entry.bounds,
       opacity: currentOpacity,
       pane: 'historicalOverlay',
       tileSize: 512,
+      zoomOffset: -1,
       updateWhenIdle: true,
       updateWhenZooming: false,
       keepBuffer: 1,
+      minZoom: 10,
       maxZoom: 20,
       maxConcurrent: MAX_CONCURRENT_TILES,
       maxRetries: MAX_TILE_RETRIES,
@@ -369,13 +367,13 @@
     overlayLayer.on('tileerror', () => {
       tileErrorCount += 1;
       if (tileErrorCount >= 2 && tileLoadCount === 0) {
-        setStatus('Tiles failed to load from CSDI Portal.', true);
+        setStatus('Tiles failed to load.', true);
       }
     });
 
     overlayLayer.on('load', () => {
       if (tileErrorCount > 0 && tileLoadCount === 0) {
-        setStatus('Tiles failed to load from CSDI Portal.', true);
+        setStatus('Tiles failed to load.', true);
       } else if (tileErrorCount > 0) {
         setStatus('Some tiles failed to load.', true);
       } else {
